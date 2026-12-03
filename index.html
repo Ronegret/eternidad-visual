@@ -3,953 +3,220 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#07030f">
+<meta name="theme-color" content="#000000">
 <title>Eternidad Visual</title>
-<meta name="description" content="Eternidad Visual: un viaje infinito de zoom a través de mundos fotográficos conectados. Entra en cualquier objeto y aparece otro universo.">
+<meta name="description" content="Eternidad Visual: un zoom infinito a través de una sola imagen que nunca termina.">
 <meta property="og:title" content="Eternidad Visual">
-<meta property="og:description" content="Un zoom infinito entre mundos fotográficos: entra en cualquier objeto y aparece otro universo.">
+<meta property="og:description" content="Un zoom infinito a través de una sola imagen que nunca termina.">
 <meta property="og:type" content="website">
 <meta name="author" content="Rodrigo Negrete · rodrigonegrete.es">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.4' stop-color='%23ff4fd8'/%3E%3Cstop offset='1' stop-color='%2307030f'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='30' fill='url(%23g)'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%2307030f'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g'%3E%3Cstop offset='0' stop-color='%23000'/%3E%3Cstop offset='.25' stop-color='%23000'/%3E%3Cstop offset='.5' stop-color='%23ff4fd8'/%3E%3Cstop offset='1' stop-color='%2307030f'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='30' fill='url(%23g)'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none;-webkit-user-select:none;user-select:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
 #stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:zoom-in;-webkit-touch-callout:none}
 #stage.drag{cursor:grabbing}
-#veil{position:fixed;inset:0;background:#000;pointer-events:none;transition:opacity 1.6s ease}
+#veil{position:fixed;inset:0;background:#000;pointer-events:none;transition:opacity 2.2s ease}
 #veil.off{opacity:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
 <body>
-<canvas id="stage" role="img" aria-label="Eternidad Visual: haz zoom dentro de los objetos para viajar a otros mundos"></canvas>
+<canvas id="stage" role="img" aria-label="Eternidad Visual: un zoom infinito a través de una sola imagen. Rueda, pellizco o mantener pulsado para avanzar; hacia atrás para volver."></canvas>
 <div id="veil"></div>
-<p id="sr" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></p>
-
+<p class="sr" aria-live="polite" id="sr"></p>
 <script>
 (() => {
 'use strict';
-
 /* =====================================================================
-   1. UNIVERSE_DATA — GRAFO DIRIGIDO CÍCLICO DEL MULTIVERSO
+   ETERNIDAD VISUAL · motor de zoom infinito tipo Zoomquilt
    ---------------------------------------------------------------------
-   CÓMO USAR ARTE EXTERNO (Pinokio / ComfyUI / cualquier generador IA):
-   · bgImage            → ruta o URL de la imagen de fondo del universo.
-                          Ej.: 'assets/bar.webp' (ruta relativa a este HTML).
-                          Si está vacío ('') se dibuja la escena procedural.
-                          (También se acepta el alias imageUrl.)
-                          Recomendado: 3840×2160 .webp. Al llegar a ×8 se ve
-                          1/8 de la imagen, así que más resolución = más nitidez.
-   · portals[].x / y    → centro del portal en PORCENTAJE (0-100) del ancho y
-                          alto de la imagen. Mantenlos entre 8 y 92 para que la
-                          cámara pueda centrarlos.
-   · portals[].r        → radio del portal como fracción del lado menor de la
-                          pantalla (0.065 = el área exacta donde emerge el mundo
-                          destino; no lo cambies salvo que sepas lo que haces).
-   · portals[].detailImage → foto MACRO del objeto-portal (encuadre centrado). Es la
-                          capa intermedia del zoom: aparece al acercarte y evita el pixelado.
-   · portals[].portalOverlayImage → PNG con transparencia que se pinta encima
-                          del portal (p. ej. el objeto recortado). Opcional.
-   · target             → id del universo destino (crea ciclos libremente).
-   Si añades un universo con un id sin escena procedural, se usará una escena
-   genérica basada en su paleta. La precarga es inteligente: se cargan la
-   imagen actual, la de los destinos y la del mundo anterior.
+   LAYERS: capas de FUERA (0) hacia DENTRO. Cada capa k+1 es exactamente
+   el centro 1/F de la capa k (generado por outpainting), así que todas
+   juntas forman UNA sola imagen continua. El motor las dibuja a la vez,
+   concéntricas, con un único zoom exponencial: nunca hay corte.
    ===================================================================== */
-const UNIVERSE_DATA = [
- {
-  "id": "bar",
-  "name": "El Bar Cósmico",
-  "subtitle": "",
-  "palette": {
-   "primary": "#3992f3",
-   "secondary": "#9d5a7c"
-  },
-  "bgImage": "assets/bar.webp",
-  "portals": [
-   {
-    "label": "Televisor retro",
-    "x": 76,
-    "y": 38,
-    "r": 0.065,
-    "target": "vice",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_bar_2.webp"
-   },
-   {
-    "label": "Planeta anillado",
-    "x": 15,
-    "y": 40,
-    "r": 0.065,
-    "target": "mars",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_bar_3.webp"
-   }
-  ]
- },
- {
-  "id": "roma",
-  "name": "Antigua Roma",
-  "subtitle": "",
-  "palette": {
-   "primary": "#eca172",
-   "secondary": "#bb9266"
-  },
-  "bgImage": "assets/roma.webp",
-  "portals": [
-   {
-    "label": "Escudo de centurión",
-    "x": 61.5,
-    "y": 58,
-    "r": 0.065,
-    "target": "chile",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_roma_0.webp"
-   },
-   {
-    "label": "Arco del Coliseo",
-    "x": 38,
-    "y": 35,
-    "r": 0.065,
-    "target": "venice",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_roma_1.webp"
-   }
-  ]
- },
- {
-  "id": "chile",
-  "name": "Chile · Torres del Paine",
-  "subtitle": "",
-  "palette": {
-   "primary": "#378dd4",
-   "secondary": "#639acd"
-  },
-  "bgImage": "assets/chile.webp",
-  "portals": [
-   {
-    "label": "Luz entre los árboles",
-    "x": 19,
-    "y": 51,
-    "r": 0.065,
-    "target": "bosque",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_chile_0.webp"
-   },
-   {
-    "label": "Cóndor",
-    "x": 68,
-    "y": 12,
-    "r": 0.065,
-    "target": "aurora",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_chile_1.webp"
-   }
-  ]
- },
- {
-  "id": "ki",
-  "name": "Isla del Ki",
-  "subtitle": "",
-  "palette": {
-   "primary": "#23f75f",
-   "secondary": "#116a9a"
-  },
-  "bgImage": "assets/ki.webp",
-  "portals": [
-   {
-    "label": "Radar de energía",
-    "x": 77,
-    "y": 66,
-    "r": 0.065,
-    "target": "cyber",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_ki_0.webp"
-   },
-   {
-    "label": "Roca con aura",
-    "x": 82,
-    "y": 22,
-    "r": 0.065,
-    "target": "mars",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_ki_1.webp"
-   }
-  ]
- },
- {
-  "id": "cyber",
-  "name": "Ciudad Cyberpunk",
-  "subtitle": "",
-  "palette": {
-   "primary": "#06e1e0",
-   "secondary": "#376c8e"
-  },
-  "bgImage": "assets/cyber.webp",
-  "portals": [
-   {
-    "label": "Bebida neón",
-    "x": 35,
-    "y": 60,
-    "r": 0.065,
-    "target": "bar",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_cyber_0.webp"
-   },
-   {
-    "label": "Coche volador",
-    "x": 72,
-    "y": 29,
-    "r": 0.065,
-    "target": "nyc",
-    "portalOverlayImage": "",
-    "detailImage": ""
-   }
-  ]
- },
- {
-  "id": "vice",
-  "name": "Costa Neón",
-  "subtitle": "",
-  "palette": {
-   "primary": "#f8a789",
-   "secondary": "#9e8ec0"
-  },
-  "bgImage": "assets/vice.webp",
-  "portals": [
-   {
-    "label": "Sol poniente",
-    "x": 49,
-    "y": 53,
-    "r": 0.065,
-    "target": "amazon",
-    "portalOverlayImage": "",
-    "detailImage": ""
-   }
-  ]
- },
- {
-  "id": "void",
-  "name": "Universo · Agujero Negro",
-  "subtitle": "",
-  "palette": {
-   "primary": "#eda068",
-   "secondary": "#88644f"
-  },
-  "bgImage": "assets/void.webp",
-  "portals": [
-   {
-    "label": "Horizonte de sucesos",
-    "x": 50,
-    "y": 46,
-    "r": 0.065,
-    "target": "bar",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_void_0.webp"
-   }
-  ]
- },
- {
-  "id": "mars",
-  "name": "Marte",
-  "subtitle": "",
-  "palette": {
-   "primary": "#a05637",
-   "secondary": "#af957d"
-  },
-  "bgImage": "assets/mars.webp",
-  "portals": [
-   {
-    "label": "Visor del astronauta",
-    "x": 36,
-    "y": 37,
-    "r": 0.065,
-    "target": "aurora",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_mars_0.webp"
-   },
-   {
-    "label": "La Tierra",
-    "x": 77,
-    "y": 16,
-    "r": 0.065,
-    "target": "bar",
-    "portalOverlayImage": "",
-    "detailImage": ""
-   }
-  ]
- },
- {
-  "id": "aurora",
-  "name": "Islandia · Aurora boreal",
-  "subtitle": "",
-  "palette": {
-   "primary": "#2ab8c7",
-   "secondary": "#559380"
-  },
-  "bgImage": "assets/aurora.webp",
-  "portals": [
-   {
-    "label": "Agujero en el hielo",
-    "x": 49,
-    "y": 78,
-    "r": 0.065,
-    "target": "ocean",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_aurora_0.webp"
-   }
-  ]
- },
- {
-  "id": "ocean",
-  "name": "Océano abisal",
-  "subtitle": "",
-  "palette": {
-   "primary": "#7fc5eb",
-   "secondary": "#355491"
-  },
-  "bgImage": "assets/ocean.webp",
-  "portals": [
-   {
-    "label": "Medusa luminosa",
-    "x": 59,
-    "y": 30,
-    "r": 0.065,
-    "target": "coral",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_ocean_0.webp"
-   },
-   {
-    "label": "Ballena",
-    "x": 28,
-    "y": 26,
-    "r": 0.065,
-    "target": "amazon",
-    "portalOverlayImage": "",
-    "detailImage": ""
-   }
-  ]
- },
- {
-  "id": "library",
-  "name": "Biblioteca infinita",
-  "subtitle": "",
-  "palette": {
-   "primary": "#d79e52",
-   "secondary": "#87592a"
-  },
-  "bgImage": "assets/library.webp",
-  "portals": [
-   {
-    "label": "Libro luminoso",
-    "x": 50,
-    "y": 81,
-    "r": 0.065,
-    "target": "kyoto",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_library_0.webp"
-   }
-  ]
- },
- {
-  "id": "kyoto",
-  "name": "Kioto en otoño",
-  "subtitle": "",
-  "palette": {
-   "primary": "#f99157",
-   "secondary": "#a8b6c6"
-  },
-  "bgImage": "assets/kyoto.webp",
-  "portals": [
-   {
-    "label": "Farolillo",
-    "x": 70,
-    "y": 45,
-    "r": 0.065,
-    "target": "clock",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_kyoto_0.webp"
-   }
-  ]
- },
- {
-  "id": "clock",
-  "name": "Taller del relojero",
-  "subtitle": "",
-  "palette": {
-   "primary": "#eaba75",
-   "secondary": "#895320"
-  },
-  "bgImage": "assets/clock.webp",
-  "portals": [
-   {
-    "label": "Reloj de bolsillo",
-    "x": 52,
-    "y": 50,
-    "r": 0.065,
-    "target": "sahara",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_clock_0.webp"
-   }
-  ]
- },
- {
-  "id": "sahara",
-  "name": "Desierto del Sáhara",
-  "subtitle": "",
-  "palette": {
-   "primary": "#f49a35",
-   "secondary": "#86bfea"
-  },
-  "bgImage": "assets/sahara.webp",
-  "portals": [
-   {
-    "label": "Oasis",
-    "x": 55,
-    "y": 73,
-    "r": 0.065,
-    "target": "amazon",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_sahara_0.webp"
-   }
-  ]
- },
- {
-  "id": "amazon",
-  "name": "Amazonas",
-  "subtitle": "",
-  "palette": {
-   "primary": "#2bc2f6",
-   "secondary": "#748053"
-  },
-  "bgImage": "assets/amazon.webp",
-  "portals": [
-   {
-    "label": "Mariposa morpho",
-    "x": 36,
-    "y": 52,
-    "r": 0.065,
-    "target": "venice",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_amazon_0.webp"
-   }
-  ]
- },
- {
-  "id": "venice",
-  "name": "Venecia en carnaval",
-  "subtitle": "",
-  "palette": {
-   "primary": "#ffd083",
-   "secondary": "#c8af8d"
-  },
-  "bgImage": "assets/venice.webp",
-  "portals": [
-   {
-    "label": "Máscara veneciana",
-    "x": 70,
-    "y": 52,
-    "r": 0.065,
-    "target": "nyc",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_venice_0.webp"
-   }
-  ]
- },
- {
-  "id": "nyc",
-  "name": "Nueva York nevada",
-  "subtitle": "",
-  "palette": {
-   "primary": "#829fb4",
-   "secondary": "#6d738a"
-  },
-  "bgImage": "assets/nyc.webp",
-  "portals": [
-   {
-    "label": "Bola de nieve",
-    "x": 51,
-    "y": 48,
-    "r": 0.065,
-    "target": "void",
-    "portalOverlayImage": "",
-    "detailImage": "assets/d_nyc_0.webp"
-   }
-  ]
- }
-];
+const F = 2;                                   // aumento entre capas
+const LAYERS = ["assets/z00.webp", "assets/z01.webp", "assets/z02.webp", "assets/z03.webp", "assets/z04.webp", "assets/z05.webp", "assets/z06.webp", "assets/z07.webp", "assets/z08.webp", "assets/z09.webp", "assets/z10.webp", "assets/z11.webp", "assets/z12.webp", "assets/z13.webp", "assets/z14.webp", "assets/z15.webp", "assets/z16.webp", "assets/z17.webp", "assets/z18.webp", "assets/z19.webp", "assets/z20.webp", "assets/z21.webp", "assets/z22.webp", "assets/z23.webp", "assets/z24.webp", "assets/z25.webp", "assets/z26.webp", "assets/z27.webp", "assets/z28.webp", "assets/z29.webp"];            // rutas de imagen, de fuera hacia dentro
+const WORLDS = [[0, "Bar cósmico"], [3, "Barcelona"], [6, "Mallorca"], [9, "Mar Mediterráneo"], [12, "Arrecife de coral"], [15, "Lago alpino"], [18, "Río de luz"], [21, "Amazonas"], [24, "Islandia · Aurora boreal"], [27, "Espacio profundo"]];            // [índice de capa, nombre] para lectores de pantalla
+const N = LAYERS.length;
 
-/* =====================================================================
-   2. UTILIDADES MATEMÁTICAS Y DE DIBUJO
-   ===================================================================== */
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (a, b, v) => { const x = clamp((v - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-const arr = (n, f) => Array.from({ length: n }, (_, i) => f(i));
-const hash2 = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
-function mulberry(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const strSeed = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
-
-let BA = 1; // alfa base de la capa que se está dibujando (permite fundir escenas completas)
-const alpha = (c, v) => { c.globalAlpha = BA * v; };
-function LG(c, x0, y0, x1, y1, st) { const g = c.createLinearGradient(x0, y0, x1, y1); for (const [o, col] of st) g.addColorStop(o, col); return g; }
-function RG(c, x, y, r0, r1, st, x1 = x, y1 = y) { const g = c.createRadialGradient(x, y, Math.max(r0, 0), x1, y1, Math.max(r1, .01)); for (const [o, col] of st) g.addColorStop(o, col); return g; }
-function glow(c, x, y, r, rgb, a = 1) { if (r <= 0) return; const s = rgb.join(','), g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${s},${a})`); g.addColorStop(.35, `rgba(${s},${a * .4})`); g.addColorStop(1, `rgba(${s},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
-function hexRGB(h) { const n = parseInt(String(h).replace('#', '').slice(0, 6), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
-function circle(c, x, y, r) { c.beginPath(); c.arc(x, y, Math.max(r, 0), 0, TAU); }
-function ellipse(c, x, y, rx, ry, rot = 0) { c.beginPath(); c.ellipse(x, y, Math.max(rx, 0), Math.max(ry, 0), rot, 0, TAU); }
-function ring(c, x, y, r1, r2) { c.beginPath(); c.arc(x, y, r1, 0, TAU); c.moveTo(x + r2, y); c.arc(x, y, Math.max(r2, 0), 0, TAU, true); }
-function rrect(c, x, y, w, h, r) { c.beginPath(); r = Math.min(r, w / 2, h / 2); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-function poly(c, p) { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); }
-const pp = (p, W, H) => ({ x: p.x / 100 * W, y: p.y / 100 * H, u: p.r * Math.min(W, H) });
-function stars(c, L, t, x0, y0, w, h) { c.fillStyle = '#fff'; for (const s of L) { alpha(c, .3 + .7 * Math.abs(Math.sin(t * 1.3 + s[3]))); c.fillRect(x0 + s[0] * w, y0 + s[1] * h, s[2], s[2]); } alpha(c, 1); }
-function toonCloud(c, x, y, s, lw, O) { const B = [[0, 0, 1], [-.9, .18, .72], [.95, .2, .75], [-.45, -.38, .72], [.42, -.42, .8], [1.6, .4, .5], [-1.6, .42, .5]]; for (const [col, e] of [[O, lw], ['#fff', 0]]) { c.fillStyle = col; c.beginPath(); for (const [a, b, r] of B) { c.moveTo(x + a * s + r * s + e, y + b * s); c.arc(x + a * s, y + b * s, r * s + e, 0, TAU); } c.fill(); } c.fillStyle = 'rgba(170,215,255,.45)'; c.beginPath(); c.ellipse(x, y + s * .5, s * 1.5, s * .16, 0, 0, TAU); c.fill(); }
-function softCloud(c, x, y, s) { const B = [[0, 0, 1], [-.9, .2, .7], [.9, .2, .75], [-.4, -.35, .7], [.45, -.4, .8], [1.6, .4, .5], [-1.6, .45, .5]]; c.fillStyle = 'rgba(255,255,255,.92)'; c.beginPath(); for (const [a, b, r] of B) { c.moveTo(x + a * s + r * s, y + b * s); c.arc(x + a * s, y + b * s, r * s, 0, TAU); } c.fill(); c.fillStyle = 'rgba(120,170,230,.25)'; c.beginPath(); c.ellipse(x, y + s * .45, s * 1.9, s * .3, 0, 0, TAU); c.fill(); }
-function palm(c, x, y, h, lean, trunk, leafC, t, sway = 1) { const tx = x + lean * h, ty = y - h; c.strokeStyle = trunk; c.lineCap = 'round'; c.lineWidth = h * .055; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + lean * h * .15, y - h * .6, tx, ty); c.stroke(); c.fillStyle = leafC; const w = Math.sin(t * 1.1 + x * .01) * .07 * sway; for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * .56 + w, L = h * .55, ex = tx + Math.cos(a) * L, ey = ty + Math.sin(a) * L * .55 + L * .38; c.beginPath(); c.moveTo(tx, ty); c.quadraticCurveTo(tx + Math.cos(a) * L * .5, ty + Math.sin(a) * L * .5 - L * .2, ex, ey); c.quadraticCurveTo(tx + Math.cos(a) * L * .55, ty + Math.sin(a) * L * .45 + L * .02, tx, ty); c.fill(); } }
-function pine(c, x, base, h, col) { c.fillStyle = col; for (let i = 0; i < 3; i++) { const y = base - h * (.28 + i * .24), w = h * (.3 - i * .07); poly(c, [x - w, y + h * .2, x, y - h * .26, x + w, y + h * .2]); c.fill(); } c.fillRect(x - h * .03, base - h * .12, h * .06, h * .13); }
-function leaf(c, x, y, L, ang, c1, c2) { c.save(); c.translate(x, y); c.rotate(ang); c.fillStyle = LG(c, 0, -L * .3, 0, L * .3, [[0, c1], [1, c2]]); c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(L * .3, -L * .4, L * .75, -L * .3, L, 0); c.bezierCurveTo(L * .75, L * .3, L * .3, L * .4, 0, 0); c.fill(); c.strokeStyle = 'rgba(210,255,170,.3)'; c.lineWidth = L * .012; c.beginPath(); c.moveTo(0, 0); c.lineTo(L * .97, 0); for (let i = 1; i < 7; i++) { const k = i / 7 * L, s = Math.sin(Math.PI * i / 7) * L * .2; c.moveTo(k, 0); c.lineTo(k + L * .1, -s); c.moveTo(k, 0); c.lineTo(k + L * .1, s); } c.stroke(); c.restore(); }
-function donut(c, x, y, R, rot, lw, O) { const rh = R * .42; c.save(); c.translate(x, y); c.rotate(rot); if (lw) { c.fillStyle = O; ring(c, 0, 0, R + lw, rh - lw); c.fill(); } c.fillStyle = RG(c, 0, 0, rh, R, [[0, '#b97831'], [.45, '#f2bf72'], [1, '#b9772f']]); ring(c, 0, 0, R, rh); c.fill(); c.fillStyle = '#ff6fb5'; c.beginPath(); for (let i = 0; i <= 64; i++) { const a = i / 64 * TAU, r = R * .86 + Math.sin(a * 9) * R * .05; i ? c.lineTo(Math.cos(a) * r, Math.sin(a) * r) : c.moveTo(Math.cos(a) * r, Math.sin(a) * r); } for (let i = 64; i >= 0; i--) { const a = i / 64 * TAU, r = rh * 1.14 + Math.sin(a * 7) * R * .02; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = R * .07; c.lineCap = 'round'; c.beginPath(); c.arc(0, 0, R * .7, -2.7, -1.7); c.stroke(); const cols = ['#fff', '#ffe14d', '#4dd6ff', '#7cff6b', '#b07cff']; for (let i = 0; i < 24; i++) { const a = i * 2.39996, rr = lerp(rh * 1.3, R * .78, (i * .618) % 1); c.save(); c.translate(Math.cos(a) * rr, Math.sin(a) * rr); c.rotate(a * 3); c.fillStyle = cols[i % 5]; c.fillRect(-R * .055, -R * .016, R * .11, R * .032); c.restore(); } c.restore(); }
-
-/* =====================================================================
-   3b. CAPAS DE PARTÍCULAS SOBRE LAS FOTOS (3 profundidades con paralaje)
-   ===================================================================== */
-const FX_KIND = {
-  dust:    { col: [255, 205, 140], n: 46, size: [.002, .006], v: [0, -.006], glow: 1 },
-  gold:    { col: [255, 215, 120], n: 50, size: [.002, .007], v: [.002, -.01], glow: 1 },
-  pink:    { col: [255, 140, 200], n: 40, size: [.002, .006], v: [.004, -.004], glow: 1 },
-  rain:    { col: [190, 235, 255], n: 120, size: [.02, .05], v: [-.08, .9], streak: 1 },
-  snow:    { col: [255, 255, 255], n: 90, size: [.002, .006], v: [.01, .06], wobble: 1 },
-  fire:    { col: [150, 255, 120], n: 40, size: [.004, .012], v: [0, 0], wander: 1, glow: 1, blink: 1 },
-  bubble:  { col: [200, 245, 255], n: 50, size: [.003, .01], v: [0, -.07], ring: 1, wobble: 1 },
-  stars:   { col: [255, 255, 255], n: 70, size: [.001, .003], v: [0, 0], glow: 1, blink: 1 },
-  ember:   { col: [255, 180, 60], n: 45, size: [.002, .008], v: [.01, -.05], glow: 1, blink: 1 },
-  leaf:    { col: [220, 70, 40], n: 26, size: [.006, .012], v: [.03, .07], wobble: 1, rect: 1 },
-  confetti:{ col: [255, 220, 120], n: 50, size: [.004, .008], v: [.01, .08], wobble: 1, rect: 1, multi: 1 },
-  sand:    { col: [240, 190, 120], n: 70, size: [.03, .06], v: [.25, .01], streak: 1 },
-  plankton:{ col: [120, 240, 255], n: 70, size: [.002, .006], v: [.005, -.01], wander: 1, glow: 1, blink: 1 }
-};
-const FX_OF = { bar: 'dust', villa: 'confetti', bcn: 'gold', roma: 'gold', chile: 'dust', bosque: 'fire', thai: 'gold', ki: 'ember', cyber: 'rain', vice: 'pink', void: 'stars', mars: 'sand', aurora: 'snow', ocean: 'plankton', coral: 'bubble', micro: 'plankton', library: 'gold', kyoto: 'leaf', clock: 'dust', sahara: 'sand', amazon: 'fire', venice: 'confetti', nyc: 'snow' };
-const MULTI = ['#ff4f9a', '#ffd23f', '#3fd0e6', '#7cff6b', '#b48cff', '#ffffff'];
-const GS = {}; function glowSprite(rgb) { const k = rgb.join(); return GS[k] || (GS[k] = (() => { const cc = document.createElement('canvas'); cc.width = cc.height = 64; glow(cc.getContext('2d'), 32, 32, 32, rgb, 1); return cc; })()); }
-function drawFX(c, N, W, H, t, P) {
-  const kind = FX_KIND[N.fx || FX_OF[N.id]]; if (!kind || RM) return;
-  if (!N._fx) { const R = mulberry(strSeed(N.id + 'fx')); N._fx = arr(kind.n, () => [R(), R(), R(), R() * TAU, (R() * 3) | 0]); }
-  const m = Math.min(W, H), [r, g, b] = kind.col;
-  c.save(); if (kind.glow) c.globalCompositeOperation = 'lighter';
-  for (const q of N._fx) {
-    const layer = q[4], depth = [.5, 1.1, 1.9][layer], sz = lerp(kind.size[0], kind.size[1], q[2]) * m * [.6, 1, 1.6][layer], spd = [.6, 1, 1.5][layer];
-    const [ox, oy] = P(depth);
-    let x = q[0] + kind.v[0] * t * spd, y = q[1] + kind.v[1] * t * spd;
-    if (kind.wobble) x += Math.sin(t * .8 + q[3]) * .015;
-    if (kind.wander) { x += Math.sin(t * .3 + q[3]) * .04; y += Math.cos(t * .27 + q[3] * 1.7) * .03; }
-    x = ((x % 1) + 1) % 1 * W * 1.1 - W * .05 + ox; y = ((y % 1) + 1) % 1 * H * 1.1 - H * .05 + oy;
-    let a = [.35, .6, .85][layer]; if (kind.blink) a *= .25 + .75 * Math.max(0, Math.sin(t * 1.7 + q[3] * 3));
-    alpha(c, a);
-    if (kind.streak) { c.strokeStyle = `rgb(${r},${g},${b})`; c.lineWidth = Math.max(.6, m * .0012 * [.7, 1, 1.4][layer]); c.beginPath(); c.moveTo(x, y); c.lineTo(x - kind.v[0] * sz * 1.2, y - kind.v[1] * sz * 1.2 / Math.max(.2, Math.abs(kind.v[1]) + Math.abs(kind.v[0]))); c.stroke(); }
-    else if (kind.rect) { c.save(); c.translate(x, y); c.rotate(t * 1.5 + q[3]); c.scale(1, Math.abs(Math.sin(t * 2 + q[3])) + .2); c.fillStyle = kind.multi ? MULTI[(q[3] * 10 | 0) % MULTI.length] : `rgb(${r - (q[2] * 60 | 0)},${g + (q[2] * 60 | 0)},${b})`; c.fillRect(-sz, -sz * .5, sz * 2, sz); c.restore(); }
-    else if (kind.ring) { c.strokeStyle = `rgb(${r},${g},${b})`; c.lineWidth = Math.max(.5, sz * .15); circle(c, x, y, sz); c.stroke(); }
-    else if (kind.glow) { const r3 = sz * 3; c.drawImage(glowSprite(kind.col), x - r3, y - r3, r3 * 2, r3 * 2); }
-    else { c.fillStyle = `rgb(${r},${g},${b})`; circle(c, x, y, sz); c.fill(); }
-  }
-  alpha(c, 1); c.restore();
-}
-
-/* =====================================================================
-   4. MOTOR DE ZOOM RAMIFICADO
-   ===================================================================== */
-const LEVEL = 3;                 // log2(8): umbral de cruce = escala ×8
-const DK = .5;                   // la capa de detalle (foto macro del objeto) ocupa 1/2 del mundo padre
-const SMAX = Math.pow(2, LEVEL);
-const K = 1 / SMAX;
-const NODES = UNIVERSE_DATA.map(n => ({ ...n, portals: n.portals.map(p => ({ ...p })) }));
-const IDX = Object.fromEntries(NODES.map((n, i) => [n.id, i]));
-NODES.forEach(n => { n.portals.forEach(p => { if (!(p.target in IDX)) console.error('[UNIVERSE] destino inexistente', n.id, '→', p.target); p._t = IDX[p.target] ?? 0; }); });
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MOBILE = window.matchMedia && matchMedia('(pointer: coarse)').matches;
 
 const cv = document.getElementById('stage'), ctx = cv.getContext('2d', { alpha: false });
-const buf = document.createElement('canvas'), bx = buf.getContext('2d');           // capa del mundo que emerge (borde difuminado)
-const half = document.createElement('canvas'), hx = half.getContext('2d');         // copia a media resolución (desenfoque de zoom)
-const vig = document.createElement('canvas');
-const lens = document.createElement('canvas'), lx = lens.getContext('2d');          // lente líquida del ratón                                       // viñeta precalculada
-const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-let W = 0, H = 0, DPR = 1, QS = 1, TIER = 1;
-const MOBILE = window.matchMedia && matchMedia('(pointer: coarse)').matches;
-const PX_BUDGET = MOBILE ? 6e5 : 3.7e6;           // píxeles físicos máx.: con fotos de 1536 px más resolución no aporta detalle
+const vig = document.createElement('canvas'), lens = document.createElement('canvas'), lx = lens.getContext('2d');
+let W = 0, H = 0, DPR = 1, QS = 1;
+const PX_BUDGET = MOBILE ? 9e5 : 4.2e6;
 function resize() {
-  W = window.innerWidth; H = window.innerHeight;
-  const dev = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  const dev = Math.min(devicePixelRatio || 1, 2);
   DPR = Math.max(.75, Math.min(dev, Math.max(1, Math.sqrt(PX_BUDGET / (W * H)))) * QS);
-  cv.width = buf.width = Math.round(W * DPR); cv.height = buf.height = Math.round(H * DPR);
-  half.width = Math.max(1, cv.width >> 2); half.height = Math.max(1, cv.height >> 2);
-  for (const g of [ctx, bx, hx]) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; }
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   vig.width = 256; vig.height = Math.max(1, Math.round(256 * H / W));
-  const v = vig.getContext('2d'), r = Math.hypot(vig.width, vig.height) / 2, gr = v.createRadialGradient(vig.width / 2, vig.height / 2, r * .45, vig.width / 2, vig.height / 2, r);
-  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.6)'); v.clearRect(0, 0, vig.width, vig.height); v.fillStyle = gr; v.fillRect(0, 0, vig.width, vig.height);
+  const v = vig.getContext('2d'), r = Math.hypot(vig.width, vig.height) / 2, g = v.createRadialGradient(vig.width / 2, vig.height / 2, r * .42, vig.width / 2, vig.height / 2, r);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.62)'); v.clearRect(0, 0, vig.width, vig.height); v.fillStyle = g; v.fillRect(0, 0, vig.width, vig.height);
 }
-window.addEventListener('resize', resize); resize();
-let pW = W, pH = H;   // al girar el móvil, re-encaja la cámara en la misma zona de la foto
-window.addEventListener('resize', () => {
-  if (typeof S === 'undefined') return;
-  const N = NODES[S.node], im = N._img;
-  if (im && im.naturalWidth && (pW !== W || pH !== H)) {
-    const g = (w, h) => { const r = Math.max(w / im.naturalWidth, h / im.naturalHeight); return [im.naturalWidth * r, im.naturalHeight * r]; };
-    const [aw, ah] = g(pW, pH), [bw, bh] = g(W, H);
-    const m = p => ({ x: ((p.x * pW - (pW - aw) / 2) / aw * bw + (W - bw) / 2) / W, y: ((p.y * pH - (pH - ah) / 2) / ah * bh + (H - bh) / 2) / H });
-    S.free = m(S.free); S.lp = S.lock >= 0 ? PN(N, N.portals[S.lock]) : m(S.lp); clampFree();
-  }
-  pW = W; pH = H;
-});
-window.addEventListener('orientationchange', () => setTimeout(() => window.dispatchEvent(new Event('resize')), 250));
+addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250)); resize();
 
-// Grano de película: 4 texturas de ruido que se alternan
-const grain = arr(4, () => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), d = g.createImageData(128, 128); for (let i = 0; i < d.data.length; i += 4) { const v = 128 + (Math.random() - .5) * 46; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); return ctx.createPattern(c, 'repeat'); });
+// Grano de película
+const grain = Array.from({ length: 4 }, () => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), d = g.createImageData(128, 128); for (let i = 0; i < d.data.length; i += 4) { const v = 128 + (Math.random() - .5) * 44; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); return ctx.createPattern(c, 'repeat'); });
 
-const store = { get(k, d) { try { const v = localStorage.getItem('eternidad.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('eternidad.' + k, JSON.stringify(v)); } catch (e) { } } };
-const S = {
-  node: 0, z: 0, zv: 0, free: { x: .5, y: .5 }, lp: { x: .5, y: .5 }, lock: -1, hist: [], t: 0,
-  auto: null, focus: null, pmx: 0, pmy: 0, tmx: 0, tmy: 0, lastMouse: -10, pinching: false,
-  lastInput: 0, enterT: -10, crossT: -10, idle: 0, teasing: false, teaseBase: 0
-};
+/* ---------- Capas: carga por ventana, borde suave para encajar sin costura ---------- */
+const L = LAYERS.map(src => ({ src, img: null, soft: null, loading: false }));
+let IW = 1280, IH = 720;
+function feather(im, f) {
+  const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+  const g = c.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'destination-in';
+  for (const [x1, y1] of [[c.width, 0], [0, c.height]]) { const G = g.createLinearGradient(0, 0, x1, y1); G.addColorStop(0, 'rgba(0,0,0,0)'); G.addColorStop(f, '#000'); G.addColorStop(1 - f, '#000'); G.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = G; g.fillRect(0, 0, c.width, c.height); }
+  return c;
+}
+function load(i) {
+  const l = L[i]; if (!l || l.img || l.loading) return l && l.ready;
+  l.loading = true; const im = new Image(); im.decoding = 'async'; im.src = l.src;
+  l.ready = im.decode().then(() => { l.img = im; IW = im.naturalWidth; IH = im.naturalHeight; l.loading = false; },
+    () => { l.loading = false; setTimeout(() => load(i), 1500); });
+  return l.ready;
+}
+function window_(j) {           // mantiene decodificadas solo las capas cercanas (en anillo)
+  for (let i = 0; i < N; i++) { const d = ((i - j) % N + N + 2) % N - 2; if (d >= -2 && d <= 7) load(i); else if (L[i].img && (d > 10 && d < N - 4)) { L[i].img = L[i].soft = null; L[i].ready = null; } }
+}
 
-// Precarga inteligente de imágenes
-function loadImg(src) { const i = new Image(); i.decoding = 'async'; i.src = src; return i; }
-function PN(N, p) {
-  const img = N._img;
-  if (img && img.naturalWidth) { const r = Math.max(W / img.naturalWidth, H / img.naturalHeight), iw = img.naturalWidth * r, ih = img.naturalHeight * r; return { x: ((W - iw) / 2 + p.x / 100 * iw) / W, y: ((H - ih) / 2 + p.y / 100 * ih) / H }; }
-  return { x: p.x / 100, y: p.y / 100 };
-}
-function tiny(img, w, h, blur) { try { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); if (blur) g.filter = `blur(${blur}px)`; g.drawImage(img, -blur * 2, -blur * 2, w + blur * 4, h + blur * 4); return c; } catch (e) { return null; } }
-function feather(im, f = .05) {   // copia de la foto con los bordes difuminados: el mundo que emerge nunca muestra un corte recto
-  try { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'destination-in';
-    for (const [x1, y1] of [[c.width, 0], [0, c.height]]) { const L = g.createLinearGradient(0, 0, x1, y1); L.addColorStop(0, 'rgba(0,0,0,0)'); L.addColorStop(f, '#000'); L.addColorStop(1 - f, '#000'); L.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = L; g.fillRect(0, 0, c.width, c.height); }
-    return c; } catch (e) { return null; }
-}
-const ready = i => { const n = NODES[i]; return !!n && (!(n.bgImage || n.imageUrl) || !!(n._img && n._img.naturalWidth)); };
-function preload(i) {
-  const N = NODES[i]; if (!N) return;
-  const src = N.bgImage || N.imageUrl;
-  if (src && !N._loading) { N._loading = true; const im = loadImg(src); N._ready = im.decode().then(() => { N._img = im; N._bleed = tiny(im, 192, 108, 6); N._glow = tiny(im, 48, 27, 0); N._soft = feather(im); }, () => { N._loading = false; setTimeout(() => preload(i), 2000); }); }
-  N.portals.forEach(p => { if (p.portalOverlayImage && !p._img) p._img = loadImg(p.portalOverlayImage); if (p.detailImage && !p._detL) { const d = loadImg(p.detailImage); d.decode().catch(() => { }).then(() => { p._det = d; }); p._det = null; p._detL = d; } });
-}
-function preloadAround() { preload(S.node); NODES[S.node].portals.forEach(p => { preload(p._t); NODES[p._t].portals.forEach(q => preload(q._t)); }); if (S.hist.length) preload(S.hist[S.hist.length - 1].node); }
-
-function bounds() {
-  const img = NODES[S.node]._img;
-  if (img && img.naturalWidth) { const r = Math.max(W / img.naturalWidth, H / img.naturalHeight), iw = img.naturalWidth * r / W, ih = img.naturalHeight * r / H; return { x0: .5 - iw / 2, x1: .5 + iw / 2, y0: .5 - ih / 2, y1: .5 + ih / 2 }; }
-  return { x0: 0, x1: 1, y0: 0, y1: 1 };
-}
-function camera() {
-  let s = Math.pow(2, S.z); let x = S.free.x, y = S.free.y, free = 0;
-  if (S.lock >= 0) { const w = smooth(1.05, SMAX * .4, s); x = lerp(x, S.lp.x + (S.off ? S.off.x : 0), w); y = lerp(y, S.lp.y + (S.off ? S.off.y : 0), w); }
-  const B = bounds();
-  if (!RM) {   // respiración "Ken Burns" en reposo; en vertical recorre la foto de lado a lado
-    s *= 1 + .03 * S.idle * (.5 + .5 * Math.sin(S.t * .09)); x += S.pmx * .006 * S.idle; y += S.pmy * .005 * S.idle;
-    const spanX = (B.x1 - B.x0) - 1 / s; if (spanX > .05 && S.lock < 0) x = lerp(x, .5 + Math.sin(S.t * .07) * spanX * .45, S.idle * .6);
-  }
-  const h = .5 / s, cx = clamp(x, B.x0 + h, B.x1 - h), cy = clamp(y, B.y0 + h, B.y1 - h);
-  return { x: isNaN(cx) ? .5 : cx, y: isNaN(cy) ? .5 : cy, s };   // la cámara nunca sale de la foto
-}
-function clampFree() { const h = .5 / Math.pow(2, S.z), B = bounds(); S.free.x = clamp(S.free.x, B.x0 + h, Math.max(B.x0 + h, B.x1 - h)); S.free.y = clamp(S.free.y, B.y0 + h, Math.max(B.y0 + h, B.y1 - h)); }
-function zoomBy(dz, fx, fy) {
-  const s0 = Math.pow(2, S.z); S.z += dz; const s1 = Math.pow(2, S.z);
-  if (fx != null && S.z > 0) { S.free.x += (fx / W - .5) * (1 / s0 - 1 / s1); S.free.y += (fy / H - .5) * (1 / s0 - 1 / s1); }
-  transitions(); clampFree();
-}
-function nearestPortal(nx, ny) { const N = NODES[S.node]; let best = -1, bd = Infinity; N.portals.forEach((p, i) => { const q = PN(N, p), d = Math.hypot((q.x - nx) * W, (q.y - ny) * H); if (d < bd) { bd = d; best = i; } }); return best; }
-function screenToWorld(sx, sy) { const c = camera(); return { x: c.x + (sx / W - .5) / c.s, y: c.y + (sy / H - .5) / c.s }; }
-
-function transitions() {
-  for (let guard = 0; guard < 6; guard++) {
-    if (S.lock >= 0 && S.z > 1.2) { const t = NODES[S.node].portals[S.lock]._t; if (!ready(t)) { preload(t); S.z = 1.2; S.zv = Math.min(S.zv, 0); break; } }   // nunca cruzar a una foto que no ha llegado
-    if (S.z >= LEVEL && S.lock >= 0) { enter(); continue; }
-    if (S.lock < 0 && S.z > LEVEL - .01) { S.z = LEVEL - .01; S.zv = Math.min(S.zv, 0); }
-    if (S.z < 0) {
-      if (S.auto && S.auto.type === 'out' && S.hist.length <= S.auto.depth) { S.z = 0; S.zv = 0; S.auto = null; break; }
-      if (S.hist.length) { exitUp(); continue; }
-      S.z = 0; if (S.zv < 0) S.zv = 0; if (S.auto && S.auto.type === 'out') S.auto = null;
-    }
-    break;
-  }
-}
-function enter() {
-  const N = NODES[S.node], p = N.portals[S.lock], to = p._t;
-  S.hist.push({ node: S.node, portal: S.lock });
-  S.node = to; S.z -= LEVEL; S.free = { x: .5, y: .5 }; S.lp = { x: .5, y: .5 }; S.lock = -1; S.off = null;
-  S.crossT = S.enterT = S.t;
-  if (S.auto && S.auto.type === 'in') S.auto = { type: 'settle' };   // conserva la velocidad: sin frenazo en la costura
-  onWorldChange(1);
-}
-function exitUp() {
-  const c = camera(), h = S.hist.pop(), N = NODES[h.node], p = N.portals[h.portal];
-  S.node = h.node; S.lock = h.portal; S.z += LEVEL; S.lp = PN(N, p); S.free = { ...S.lp };
-  S.off = { x: (c.x - .5) * K, y: (c.y - .5) * K }; S.crossT = S.enterT = S.t; S.zdir = -1;
-  onWorldChange(-1);
-}
+/* ---------- Estado ---------- */
+const S = { z: 0, v: 0, t: 0, auto: 0, panX: 0, panY: 0, tx: 0, ty: 0, mx: 0, my: 0, mouseIn: false, lastMouse: -9, lastInput: 0, hold: false, pinching: false };
+const CRUISE = RM ? .06 : .16;   // velocidad eterna de crucero (capas/segundo)
 
 function update(dt) {
   S.t += dt;
-  const N = NODES[S.node], s = Math.pow(2, S.z), idle = S.t - S.lastInput;
-  // Paralaje: ratón en escritorio, deriva suave en táctil
-  if (!RM && S.t - S.lastMouse > 3) { S.tmx = Math.sin(S.t * .23) * .5; S.tmy = Math.cos(S.t * .19) * .35; }
-  if (RM) S.tmx = S.tmy = 0;
-  S.pmx = lerp(S.pmx, S.tmx, 1 - Math.exp(-dt * 3)); S.pmy = lerp(S.pmy, S.tmy, 1 - Math.exp(-dt * 3));
-  S.idle = (S.zv === 0 && !S.auto && !ptrs.size && idle > 1) ? Math.min(1, S.idle + dt * .25) : Math.max(0, S.idle - dt * 3);
-
-  // Mantener pulsado = bucear en ese punto (zoom con un solo dedo)
-  if (drag && !drag.moved && ptrs.size === 1 && S.t - drag.t0 > .32) { drag.held = true; S.zdir = 1; S.focus = { x: drag.x, y: drag.y }; S.lastInput = S.t; S.auto = null; S.zv = lerp(S.zv, 1.8, 1 - Math.exp(-dt * 4)); }
-
-  // En reposo, la cámara "se asoma" por turnos a cada objeto-portal y deja ver su mundo
-  S.teasing = false;
-  if (!RM && !S.auto && !ptrs.size && idle > 3.2 && Math.abs(S.zv) < .01 && S.z < 1 && N.portals.length) {
-    S.teasing = true;
-    const T = 5.2, k = idle - 3.2, ph = (k % T) / T, ti = (Math.floor(k / T) + S.teaseBase) % N.portals.length;
-    if (ti !== S.lock && ph < .5) S.lock = ti;
-    S.z = lerp(S.z, .95 * Math.sin(Math.PI * ph) ** 2, 1 - Math.exp(-dt * 3));
-  } else if (S.teaseWas) S.teaseBase = (S.teaseBase + 1) % Math.max(1, N.portals.length);
-  S.teaseWas = S.teasing;
-
-  if (S.auto && S.auto.type === 'in') { S.lock = S.auto.portal; const tgt = lerp(1.4, 2.9, smooth(0, LEVEL, S.z)); S.zv = lerp(S.zv, tgt, 1 - Math.exp(-dt * 3)); }
-  else if (S.auto && S.auto.type === 'settle') { S.zv *= Math.exp(-dt * 4.5); if (S.zv < .03) { S.zv = 0; S.auto = null; } }
-  else if (S.auto && S.auto.type === 'out') { const last = S.hist.length <= S.auto.depth, tgt = last ? -lerp(.3, 2.4, smooth(0, .9, S.z)) : -2.6; S.zv = lerp(S.zv, tgt, 1 - Math.exp(-dt * 3)); }
-  else if (!S.teasing && s < 1.3 && S.zv >= 0) {
-    // Auto-alineación magnética: el portal más cercano al foco de zoom
-    const f = S.focus ? screenToWorld(S.focus.x, S.focus.y) : camera();
-    const best = nearestPortal(f.x, f.y);
-    if (best !== S.lock) { S.lock = best; if (s < 1.05 && best >= 0) S.lp = PN(N, N.portals[best]); }
+  const idle = S.t - S.lastInput;
+  // crucero eterno: si no tocas nada, la imagen sigue entrando sola, despacio
+  const target = S.hold ? 1.4 : (idle > 2.2 ? CRUISE : 0);
+  if (!S.pinching) {
+    S.v = lerp(S.v, S.v + 0, 0);
+    S.auto = lerp(S.auto, target, 1 - Math.exp(-dt * (S.hold ? 2.5 : .8)));
+    S.z += (S.v + S.auto) * dt;
+    S.v *= Math.exp(-dt * 2.6); if (Math.abs(S.v) < 1e-4) S.v = 0;
   }
-  if (S.lock >= 0) { const q = PN(NODES[S.node], NODES[S.node].portals[S.lock]), k = 1 - Math.exp(-dt * 6); S.lp.x = lerp(S.lp.x, q.x, k); S.lp.y = lerp(S.lp.y, q.y, k); if (S.z > LEVEL - .35) { S.lp.x = q.x; S.lp.y = q.y; } }
-  if (!S.pinching && !S.teasing && Math.abs(S.zv) > 1e-4) {
-    const f = S.auto ? null : S.focus;
-    zoomBy(S.zv * dt, f ? f.x : null, f ? f.y : null);
-    if (!S.auto) { S.zv *= Math.exp(-dt * 4.2); if (Math.abs(S.zv) < .002) S.zv = 0; }
-  }
-  if (S.off) { const k = Math.exp(-dt * 2.5); S.off.x *= k; S.off.y *= k; if (Math.abs(S.off.x) + Math.abs(S.off.y) < 1e-5) S.off = null; }
-  // Pasada la mitad, el portal te absorbe (si vas hacia dentro); si vas hacia fuera, termina de salir
-  if (!S.auto && !S.pinching && !drag && !S.teasing && S.lock >= 0 && Math.abs(S.zv) < .35 && S.z > LEVEL * .5 && S.zdir > 0 && S.lastInput > S.enterT) startTravel(S.lock);
-  else if (!S.auto && !ptrs.size && !S.teasing && S.zdir < 0 && S.zv === 0 && S.z > .05 && S.lock >= 0 && S.lastInput > S.enterT) S.auto = { type: 'out', depth: S.hist.length };
-  if (S.auto && S.auto.type === 'out' && S.hist.length <= S.auto.depth && S.z <= .001) { S.z = 0; S.zv = 0; S.auto = null; }
+  // bucle eterno: entrar en la oscuridad del final y renacer en la primera capa (y al revés)
+  if (S.z >= N) S.z -= N;          // bucle cerrado: la capa más profunda contiene a la primera → infinito sin cortes
+  if (S.z < 0 && S.t > 3) S.z += N;
+  // mirada: paralaje con el ratón (escritorio) o deriva lenta (móvil), y arrastre elástico
+  if (!S.mouseIn || S.t - S.lastMouse > 4) { S.tx = Math.sin(S.t * .11) * .35; S.ty = Math.cos(S.t * .09) * .25; }
+  const k = 1 - Math.exp(-dt * 2.2);
+  S.panX = lerp(S.panX, RM ? 0 : S.tx, k); S.panY = lerp(S.panY, RM ? 0 : S.ty, k);
+  window_(((Math.floor(S.z) % N) + N) % N);
 }
 
-function drawNode(i, eff, c = ctx) {
-  const N = NODES[i];
-  const P = d => [S.pmx * d * W * .014 / eff, S.pmy * d * H * .012 / eff];
-  c.globalAlpha = BA; c.globalCompositeOperation = 'source-over';
-  const img = N._img;
-  if (img && img.complete && img.naturalWidth) {
-    const r = Math.max(W / img.naturalWidth, H / img.naturalHeight), iw = img.naturalWidth * r, ih = img.naturalHeight * r;
-    if (N._bleed && c !== ctx) c.drawImage(N._bleed, -W, -H, W * 3, H * 3);
-    c.drawImage(c !== ctx && N._soft && eff < .75 ? N._soft : img, (W - iw) / 2, (H - ih) / 2, iw, ih);
-    drawFX(c, N, W, H, S.t, P);
-  } else { c.fillStyle = N.palette.primary + '22'; c.fillRect(-W, -H, W * 3, H * 3); }   // solo fotografías: mientras carga, un velo de su color
-  N.portals.forEach(p => { if (p._img && p._img.complete && p._img.naturalWidth) { const q = PN(N, p), u = p.r * Math.min(W, H), sz = u * 3.2; c.drawImage(p._img, q.x * W - sz / 2, q.y * H - sz / 2, sz, sz); } });
-  c.globalAlpha = BA; c.globalCompositeOperation = 'source-over';
-}
-let gi = 0, gt = 0;
+/* ---------- Render: todas las capas concéntricas en un solo encuadre ---------- */
+let gi = 0, gt = 0, lastLayer = -1;
+const sr = document.getElementById('sr');
 function render(dt) {
-  { const qq = Math.abs(S.zv) > .4 ? 'low' : 'high'; if (ctx.imageSmoothingQuality !== qq) for (const g of [ctx, bx, hx]) g.imageSmoothingQuality = qq; }
-  const cam = camera(), s = cam.s, c = ctx, m = Math.min(W, H);
-  c.setTransform(DPR, 0, 0, DPR, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; BA = 1;
+  const c = ctx;
+  c.setTransform(DPR, 0, 0, DPR, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
-  const zt = S.hist.length * LEVEL + S.z, rot = RM ? 0 : Math.sin(zt * .55) * .045 * Math.min(1, zt), over = 1 + Math.abs(rot) * 1.9;
-  c.save(); c.translate(W / 2, H / 2); c.rotate(rot); c.scale(s * over, s * over); c.translate(-cam.x * W, -cam.y * H);
-  const lp = S.lock >= 0 ? NODES[S.node].portals[S.lock] : null, det = lp && lp._det && lp._det.complete && lp._det.naturalWidth ? lp._det : null;
-  let q = null;
-  if (lp) { const qn = PN(NODES[S.node], lp); q = { x: qn.x * W, y: qn.y * H }; }
-  let covers = false;                                    // si la capa macro cubre TODA la pantalla, el padre no se dibuja
-  if (det && s > 2.45) { const Ti = c.getTransform().inverse(), hw = W * DK / 2, hh = H * DK / 2;
-    covers = [[0, 0], [cv.width, 0], [0, cv.height], [cv.width, cv.height]].every(([X, Y]) => { const pt = Ti.transformPoint(new DOMPoint(X, Y)); return Math.abs(pt.x - q.x) < hw && Math.abs(pt.y - q.y) < hh; }); }
-  if (!covers) drawNode(S.node, s);
-  const layer = (draw, R, F) => {                           // dibuja una capa en buf y la funde con borde radial difuminado
-    const T = c.getTransform(), sp = T.transformPoint(new DOMPoint(q.x, q.y)), sr = R * Math.hypot(T.a, T.b);
-    const x0 = Math.max(0, Math.floor(sp.x - sr)), y0 = Math.max(0, Math.floor(sp.y - sr)), x1 = Math.min(buf.width, Math.ceil(sp.x + sr)), y1 = Math.min(buf.height, Math.ceil(sp.y + sr));
-    if (x1 <= x0 || y1 <= y0) return;
-    bx.setTransform(1, 0, 0, 1, 0, 0); bx.globalCompositeOperation = 'source-over'; bx.globalAlpha = 1; bx.clearRect(x0, y0, x1 - x0, y1 - y0);
-    bx.save(); bx.beginPath(); bx.rect(x0, y0, x1 - x0, y1 - y0); bx.clip(); bx.setTransform(T); draw(); bx.restore();
-    bx.setTransform(T);
-    if (F > .001) { const g = bx.createRadialGradient(q.x, q.y, Math.max(0, R * (1 - F)), q.x, q.y, Math.max(R, .01)); g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)'); bx.globalAlpha = 1; bx.globalCompositeOperation = 'destination-in'; bx.fillStyle = g; bx.fillRect(q.x - R, q.y - R, R * 2, R * 2); bx.globalCompositeOperation = 'source-over'; }
-    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(buf, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); c.restore();
-  };
-  if (lp) {
-    const diag = Math.hypot(W, H) * .5;
-    // Capa 1: foto macro del objeto-portal (zoom tipo Zoomquilt, nunca se pixela)
-    if (det) {
-      const da = smooth(1.4, 2.1, s);
-      if (da > .002) {
-        const dw = W * DK, dh = H * DK, r = Math.max(dw / det.naturalWidth, dh / det.naturalHeight), iw = det.naturalWidth * r, ih = det.naturalHeight * r;
-        const R = diag * DK * lerp(.75, 1.05, smooth(1.4, 2.3, s)), F = lerp(.7, 0, smooth(1.6, 2.4, s));
-        layer(() => { bx.globalAlpha = da; bx.drawImage(det, q.x - iw / 2, q.y - ih / 2, iw, ih); }, R, F);
-      }
-    }
-    // Capa 2: el mundo destino emerge desde el centro del objeto
-    const a = smooth(SMAX * .32, SMAX * .5, s);
-    if (a > .002) {
-      const k = smooth(SMAX * .45, SMAX, s), R = lerp(Math.min(W, H) * K * .5 * .95, diag * K + 1, k) * lerp(.5, 1, smooth(SMAX * .32, SMAX * .55, s)), F = lerp(.55, 0, k);
-      layer(() => { bx.translate(q.x, q.y); bx.scale(K, K); bx.translate(-W / 2, -H / 2); BA = a; drawNode(lp._t, s * K, bx); BA = 1; }, R, F);
-    }
+  const zc = Math.max(0, S.z), j = Math.floor(zc) % N, f = zc - Math.floor(zc), s = Math.pow(F, f);
+  const speed = Math.abs(S.v + S.auto);
+  const rot = RM ? 0 : Math.sin(S.z / N * TAU * 3) * .035;                               // deriva en espiral, continua
+  const margin = 1.04 + Math.abs(rot) * 1.6 + .03;                               // nunca se ven bordes
+  const base = Math.max(W / IW, H / IH) * margin;
+  const look = Math.min(W, H) * .022;
+  c.save();
+  c.translate(W / 2 - S.panX * look, H / 2 - S.panY * look); c.rotate(rot);
+  // capa exterior visible (j) a pantalla completa; luego todas las interiores dentro, cada una con borde suave
+  // la capa exterior (j-1) se dibuja también, ampliada fuera de pantalla: así la mezcla es idéntica antes y después
+  // de cada cambio de capa. Cada capa lleva en su canal alfa la MISMA máscara con la que se pegó al generarla.
+  for (let i = -1; i < Math.min(N, 7) - 1; i++) {
+    const l = L[(j + i + N) % N]; const sc = base * s / Math.pow(F, i); const w = IW * sc, h = IH * sc;
+    if (w < 3) break;
+    if (l.img) c.drawImage(l.img, -w / 2, -h / 2, w, h);
   }
   c.restore();
-  c.globalAlpha = 1;
-  // Desenfoque radial de zoom solo mientras se viaja
-  const zb = (RM || MOBILE || !TIER) ? 0 : Math.min(1, Math.abs(S.zv) / 2.5) * (S.auto ? 1 : .6);
-  if (zb > .15) {
-    hx.setTransform(1, 0, 0, 1, 0, 0); hx.drawImage(cv, 0, 0, half.width, half.height);
-    for (let i = 1; i <= 2; i++) { const sc = 1 + Math.sign(S.zv) * i * .024 * zb; c.globalAlpha = .3 / i * zb; c.drawImage(half, W / 2 - W * sc / 2, H / 2 - H * sc / 2, W * sc, H * sc); }
-    c.globalAlpha = 1;
-  }
-  // "Bloom" de exposición al cruzar: se abren las altas luces de la propia foto
-  const near = S.lock >= 0 ? Math.exp(-(((S.z - LEVEL) / .45) ** 2)) : 0, e = Math.max(near, Math.exp(-(((S.t - S.crossT) / .4) ** 2))) * .34;
-  const gl = NODES[S.node]._glow;
-  if (!RM && TIER && e > .01) { c.globalCompositeOperation = 'screen'; c.globalAlpha = e; if (gl) c.drawImage(gl, 0, 0, W, H); else { c.fillStyle = '#fff'; c.globalAlpha = e * .4; c.fillRect(0, 0, W, H); } c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
-  // Lente líquida bajo el ratón: amplía y respira suavemente, con halo del color del mundo
-  if (!RM && S.mouseIn && S.t - S.lastMouse < 8 && Math.abs(S.zv) < .6) {
-    const LR = Math.min(W, H) * .11, k = smooth(0, .6, S.t - S.lastMouse) * (1 - smooth(5, 8, S.t - S.lastMouse)), mag = 1 + (.05 + .02 * Math.sin(S.t * 2.2)) * k;
+  // nace desde la oscuridad (solo al abrir)
+  const dark = 1 - smooth(.2, 2.4, S.t);
+  if (dark > .001) { c.fillStyle = `rgba(0,0,0,${dark})`; c.fillRect(0, 0, W, H); }
+  // lente líquida bajo el ratón: amplía y respira con suavidad
+  if (!RM && S.mouseIn && S.t - S.lastMouse < 9 && speed < 1) {
+    const LR = Math.min(W, H) * .12, k = smooth(0, .6, S.t - S.lastMouse) * (1 - smooth(6, 9, S.t - S.lastMouse)), mag = 1 + (.06 + .02 * Math.sin(S.t * 2.1)) * k;
     if (k > .01) {
-      const d = Math.round(LR * 2 * DPR); if (lens.width !== d) { lens.width = lens.height = d; }
+      const d = Math.round(LR * 2 * DPR); if (lens.width !== d) lens.width = lens.height = d;
       lx.setTransform(1, 0, 0, 1, 0, 0); lx.globalCompositeOperation = 'source-over'; lx.clearRect(0, 0, d, d);
       lx.drawImage(cv, (S.mx - LR) * DPR, (S.my - LR) * DPR, d, d, 0, 0, d, d);
-      const g = lx.createRadialGradient(d / 2, d / 2, d * .25, d / 2, d / 2, d / 2); g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      const g = lx.createRadialGradient(d / 2, d / 2, d * .22, d / 2, d / 2, d / 2); g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)');
       lx.globalCompositeOperation = 'destination-in'; lx.fillStyle = g; lx.fillRect(0, 0, d, d);
       c.globalAlpha = k; c.drawImage(lens, S.mx - LR * mag, S.my - LR * mag, LR * 2 * mag, LR * 2 * mag);
-      c.globalCompositeOperation = 'screen'; c.globalAlpha = .1 * k; glow(c, S.mx, S.my, LR * 1.6, hexRGB(NODES[S.node].palette.primary), 1);
+      const h2 = c.createRadialGradient(S.mx, S.my, 0, S.mx, S.my, LR * 1.4); h2.addColorStop(0, 'rgba(255,240,220,.10)'); h2.addColorStop(1, 'rgba(255,240,220,0)');
+      c.globalCompositeOperation = 'screen'; c.fillStyle = h2; c.fillRect(S.mx - LR * 1.4, S.my - LR * 1.4, LR * 2.8, LR * 2.8);
       c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
     }
   }
-  // Viñeta que se cierra al viajar (efecto túnel)
-  c.globalAlpha = Math.min(1, .8 + .35 * Math.min(1, Math.abs(S.zv) / 2.5)); c.drawImage(vig, 0, 0, W, H); c.globalAlpha = 1;
-  // Grano de película
+  // viñeta que se cierra con la velocidad (túnel) y grano de película
+  c.globalAlpha = Math.min(1, .78 + .3 * Math.min(1, speed / 1.4)); c.drawImage(vig, 0, 0, W, H); c.globalAlpha = 1;
   gt += dt; if (gt > 1 / 24 && !RM) { gt = 0; gi = (gi + 1) % grain.length; }
-  const ox = (gi * 37) % 128, oy = (gi * 71) % 128;
-  if (TIER && Math.abs(S.zv) < .4) { c.globalCompositeOperation = 'overlay'; c.globalAlpha = .07; c.fillStyle = grain[gi]; c.save(); c.translate(-ox, -oy); c.fillRect(0, 0, W + 128, H + 128); c.restore(); }
-  c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  if (speed < .6) { const ox = (gi * 37) % 128, oy = (gi * 71) % 128; c.globalCompositeOperation = 'overlay'; c.globalAlpha = .07; c.fillStyle = grain[gi]; c.save(); c.translate(-ox, -oy); c.fillRect(0, 0, W + 128, H + 128); c.restore(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
+  if (j !== lastLayer) { lastLayer = j; const w = WORLDS.filter(x => x[0] <= j).pop(); if (w && sr.textContent !== w[1]) sr.textContent = w[1]; }
 }
 
-/* =====================================================================
-   5. ENTRADA — sin interfaz:
-      · rueda / pellizco: entrar y salir (el imán busca el objeto más cercano)
-      · tocar en cualquier punto: viajar al objeto más cercano a ese punto
-      · mantener pulsado: bucear con un solo dedo · arrastrar: mirar alrededor
-      · clic derecho, Esc o «atrás» del navegador/móvil: volver un mundo
-   ===================================================================== */
+/* ---------- Entrada: sin interfaz ----------
+   rueda / pellizco: avanzar o retroceder · mantener pulsado: acelerar hacia dentro
+   arrastrar: mirar alrededor · ratón: paralaje y lente · teclado: ↑ ↓ + − espacio */
 const ptrs = new Map(); let pinch = null, drag = null;
 const touch = () => { S.lastInput = S.t; };
-function startTravel(i) { if (i < 0) return; S.auto = { type: 'in', portal: i }; S.lock = i; S.zdir = 1; }
-function goBack() { touch(); if (!S.hist.length) { if (S.z > .001) S.auto = { type: 'out', depth: 0 }; return; } const base = S.auto && S.auto.type === 'out' ? S.auto.depth : S.hist.length; S.auto = { type: 'out', depth: Math.max(0, base - 1) }; }
-function look(dx, dy) {
-  const s = Math.pow(2, S.z);
-  if (S.lock >= 0 && s > 1.3) { S.lp.x -= dx / (W * s); S.lp.y -= dy / (H * s); }   // goma elástica: vuelve al objeto
-  else { S.free.x -= dx / (W * s); S.free.y -= dy / (H * s); clampFree(); }
-}
-cv.addEventListener('wheel', e => {
-  e.preventDefault(); touch();
-  let d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
-  if (e.ctrlKey) d *= 3;
-  S.auto = null; S.focus = { x: e.clientX, y: e.clientY };
-  S.zv = clamp(S.zv - d * .012, -6, 6); S.zdir = d > 0 ? -1 : 1;
-}, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); touch(); let d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1); if (e.ctrlKey) d *= 3; S.v = clamp(S.v - d * .006, -4, 4); S.auto *= .5; }, { passive: false });
 cv.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
-  touch(); cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() });
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, lt: performance.now(), v: 0 }; S.pinching = true; S.auto = null; S.zv = 0; drag = null; }
-  else if (ptrs.size === 1) drag = { x: e.clientX, y: e.clientY, moved: false, held: false, t0: S.t };
+  touch(); cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), lt: performance.now(), v: 0 }; S.pinching = true; S.hold = false; drag = null; }
+  else if (ptrs.size === 1) drag = { x: e.clientX, y: e.clientY, moved: false, t0: S.t };
 });
 cv.addEventListener('pointermove', e => {
-  if (e.pointerType === 'mouse') { S.tmx = e.clientX / W * 2 - 1; S.tmy = e.clientY / H * 2 - 1; S.lastMouse = S.t; S.mx = e.clientX; S.my = e.clientY; S.mouseIn = true; S.focus = { x: e.clientX, y: e.clientY }; touch(); }
-  const pt = ptrs.get(e.pointerId);
-  if (!pt) return;
-  pt.x = e.clientX; pt.y = e.clientY; touch();
+  if (e.pointerType === 'mouse') { S.mx = e.clientX; S.my = e.clientY; S.mouseIn = true; S.lastMouse = S.t; S.tx = (e.clientX / W * 2 - 1) * .8; S.ty = (e.clientY / H * 2 - 1) * .8; }
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  p.x = e.clientX; p.y = e.clientY; touch();
   if (pinch && ptrs.size >= 2) {
-    const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, now = performance.now();
-    if (pinch.d > 10 && d > 10) { const dz = Math.log2(d / pinch.d), dt = Math.max(1, now - pinch.lt) / 1000; S.focus = { x: mx, y: my }; if (Math.abs(dz) > .002) S.zdir = Math.sign(dz); zoomBy(dz, mx, my); pinch.v = lerp(pinch.v, dz / dt, .4); }
-    look(mx - pinch.mx, my - pinch.my);
-    pinch.d = d; pinch.mx = mx; pinch.my = my; pinch.lt = now;
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), now = performance.now();
+    if (pinch.d > 10 && d > 10) { const dz = Math.log2(d / pinch.d) * 1.2, dt = Math.max(1, now - pinch.lt) / 1000; S.z += dz; S.auto = 0; pinch.v = lerp(pinch.v, dz / dt, .4); }
+    pinch.d = d; pinch.lt = now;
   } else if (drag) {
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.moved && !drag.held && Math.hypot(e.clientX - pt.sx, e.clientY - pt.sy) > 8) { drag.moved = true; cv.classList.add('drag'); }
-    if (drag.moved) { look(dx, dy); S.auto = null; S.focus = { x: W / 2, y: H / 2 }; }
-    else if (drag.held) S.focus = { x: e.clientX, y: e.clientY };
+    if (!drag.moved && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 8) { drag.moved = true; S.hold = false; cv.classList.add('drag'); }
+    if (drag.moved) { S.tx = clamp(S.tx - (e.clientX - drag.x) / W * 6, -1.5, 1.5); S.ty = clamp(S.ty - (e.clientY - drag.y) / H * 6, -1.5, 1.5); S.lastMouse = S.t; S.mouseIn = e.pointerType === 'mouse'; }
     drag.x = e.clientX; drag.y = e.clientY;
   }
 });
 function endPtr(e) {
-  const pt = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); cv.classList.remove('drag'); touch();
-  if (pinch && ptrs.size < 2) { const stale = performance.now() - pinch.lt > 90; S.zv = stale ? 0 : clamp(pinch.v * .55, -5, 5); pinch = null; S.pinching = false; drag = null; return; }
-  if (drag && pt && !drag.moved && !drag.held && performance.now() - pt.t < 450 && e.type === 'pointerup') { const w = screenToWorld(e.clientX, e.clientY); S.focus = { x: e.clientX, y: e.clientY }; startTravel(nearestPortal(w.x, w.y)); }
+  ptrs.delete(e.pointerId); cv.classList.remove('drag'); touch(); S.hold = false;
+  if (pinch && ptrs.size < 2) { const stale = performance.now() - pinch.lt > 90; S.v = stale ? 0 : clamp(pinch.v * .5, -4, 4); pinch = null; S.pinching = false; drag = null; return; }
+  if (drag && !drag.moved && S.t - drag.t0 < .3) S.v = clamp(S.v + .9, -4, 4);   // un toque: un impulso hacia dentro
   drag = null;
 }
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
 cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') S.mouseIn = false; });
-let lastPT = 'mouse'; cv.addEventListener('pointerdown', e => { lastPT = e.pointerType; }, true);
-cv.addEventListener('contextmenu', e => { e.preventDefault(); if (lastPT === 'mouse' && !ptrs.size) goBack(); });
+cv.addEventListener('contextmenu', e => { e.preventDefault(); touch(); S.v = clamp(S.v - 1.2, -4, 4); });
 document.addEventListener('gesturestart', e => e.preventDefault());
-document.addEventListener('dblclick', e => e.preventDefault());
-window.addEventListener('keydown', e => {
+addEventListener('keydown', e => {
   touch();
-  if (e.key === '+' || e.key === '=') { S.auto = null; S.focus = null; S.zdir = 1; S.zv = clamp(S.zv + 1.4, -6, 6); }
-  else if (e.key === '-' || e.key === '_') { S.auto = null; S.focus = null; S.zdir = -1; S.zv = clamp(S.zv - 1.4, -6, 6); }
-  else if (e.key === 'Backspace' || e.key === 'Escape') { e.preventDefault(); goBack(); }
-  else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); const c = camera(); startTravel(S.lock >= 0 ? S.lock : nearestPortal(c.x, c.y)); }
-  else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = NODES[S.node].portals.length; if (n) { S.lock = ((S.lock < 0 ? 0 : S.lock) + (e.key === 'ArrowRight' ? 1 : n - 1)) % n; S.focus = null; S.z = Math.max(S.z, .25); } }
+  if (e.key === 'ArrowUp' || e.key === '+' || e.key === '=' || e.key === ' ') { e.preventDefault(); S.v = clamp(S.v + .8, -4, 4); }
+  else if (e.key === 'ArrowDown' || e.key === '-' || e.key === 'Backspace') { e.preventDefault(); S.v = clamp(S.v - .8, -4, 4); }
 });
 
-/* =====================================================================
-   6. CAMBIO DE MUNDO + HISTORIAL DEL NAVEGADOR
-   «Atrás» (navegador o gesto del móvil) retrocede; «adelante» se anula.
-   ===================================================================== */
-let popGuard = 0;
-const sr = document.getElementById('sr');
-function evict() {   // libera la memoria de los mundos lejanos (se recargan solos al volver)
-  const keep = new Set([S.node]); NODES[S.node].portals.forEach(p => { keep.add(p._t); NODES[p._t].portals.forEach(q => keep.add(q._t)); });
-  S.hist.slice(-3).forEach(h => keep.add(h.node));
-  NODES.forEach((N, i) => { if (!keep.has(i) && N._img) { N._img = N._bleed = N._glow = N._ready = N._soft = null; N._loading = false; N.portals.forEach(p => { p._det = p._detL = null; }); } });
-}
-function onWorldChange(dir) {
-  preloadAround(); evict();
-  document.title = NODES[S.node].name + ' · Eternidad Visual';
-  if (sr) sr.textContent = NODES[S.node].name;
-  try {
-    if (dir > 0) history.pushState({ d: S.hist.length }, '');
-    else if (dir < 0 && history.state && history.state.d > S.hist.length) { popGuard++; history.back(); }
-  } catch (e) { }
-}
-window.addEventListener('popstate', e => {
-  if (popGuard) { popGuard--; return; }
-  const d = (e.state && e.state.d) || 0;
-  if (d < S.hist.length) { S.auto = { type: 'out', depth: d }; touch(); }
-  else if (d > S.hist.length) { popGuard++; try { history.go(S.hist.length - d); } catch (er) { } }
-});
-
-/* =====================================================================
-   7. ARRANQUE: se abre DENTRO de un objeto y la cámara se aleja hasta
-   revelar el bar. En un segundo se entiende que dentro de cada cosa hay
-   un mundo, sin una sola palabra.
-   ===================================================================== */
-onWorldChange(0);
-try { history.replaceState({ d: 0 }, ''); } catch (e) { }
-(NODES[0]._ready || Promise.resolve()).then(() => {
-  const N0 = NODES[0];
-  if (!RM && N0.portals.length) {
-    const seen = store.get('seen', 0), p0 = N0.portals[seen % N0.portals.length];
-    S.lock = N0.portals.indexOf(p0); S.lp = PN(N0, p0); S.free = { ...S.lp };
-    S.z = seen ? 1.6 : 2.6; S.auto = { type: 'out', depth: 0 };
-    store.set('seen', seen + 1);
-  }
-  S.lastInput = S.t; S.enterT = S.t;
-  requestAnimationFrame(() => document.getElementById('veil').classList.add('off'));
-});
-let last = performance.now();
-let ema = 16.7, lastQ = 0;
+/* ---------- Bucle ---------- */
+let last = performance.now(), ema = 16.7, lastQ = 0;
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = performance.now(); ema = 16.7; lastQ = last; } });
 function frame(now) {
   const raw = now - last, dt = Math.min(.05, raw / 1000); last = now;
-  if (raw < 250) ema += (raw - ema) * .05; TIER = TIER ? (ema > 20 ? 0 : 1) : (ema < 17.5 ? 1 : 0);      // presupuesto de frame agotado → sin efectos caros
-  if (now - lastQ > 1500) {
-    if (ema > 22 && QS > .6) { QS = Math.max(.6, QS - .15); resize(); lastQ = now; }
-    else if (ema < 18 && QS < 1 && !S.auto) { QS = Math.min(1, QS + .1); resize(); lastQ = now; }
-  }
+  if (drag && !drag.moved && ptrs.size === 1 && S.t - drag.t0 > .3) { S.hold = true; touch(); }
+  if (raw < 250) ema += (raw - ema) * .05;
+  if (now - lastQ > 1500) { if (ema > 22 && QS > .6) { QS = Math.max(.6, QS - .15); resize(); lastQ = now; } else if (ema < 18 && QS < 1) { QS = Math.min(1, QS + .1); resize(); lastQ = now; } }
   update(dt); render(dt);
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
-
-window.__OMNI = { S, NODES, startTravel, goBack, zoomBy };
+S.z = -.6; S.lastInput = -10;   // nace desde la oscuridad
+Promise.all([0, 1, 2, 3].map(load)).finally(() => { document.getElementById('veil').classList.add('off'); requestAnimationFrame(frame); });
+window.__EV = { S, L };
 })();
 </script>
 </body>
