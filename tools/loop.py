@@ -9,7 +9,7 @@ from diffusers.hooks import apply_group_offloading
 OUT = os.path.dirname(os.path.abspath(__file__))
 F = 2.0
 PREFIX = os.environ.get("PREFIX", "layer")
-files = sorted(f for f in os.listdir(OUT) if f.startswith(PREFIX + "_") and f.endswith(".png"))
+files = sorted(f for f in os.listdir(OUT) if f.startswith(PREFIX + "_") and f.endswith(".png") and f.count(".") == 1)
 inner, outer = os.path.join(OUT, files[0]), os.path.join(OUT, files[-1])
 if not os.path.exists(inner + ".orig.png"): shutil.copy(inner, inner + ".orig.png")
 L0 = Image.open(inner + ".orig.png").convert("RGB"); Ln = Image.open(outer).convert("RGB")

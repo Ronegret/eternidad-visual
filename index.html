@@ -18,12 +18,69 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:no
 #stage.drag{cursor:grabbing}
 #veil{position:fixed;inset:0;background:#000;pointer-events:none;transition:opacity 2.2s ease}
 #veil.off{opacity:0}
+#menuBtn{position:fixed;top:calc(16px + env(safe-area-inset-top));right:calc(16px + env(safe-area-inset-right));z-index:20;width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.08);-webkit-backdrop-filter:blur(10px) saturate(1.3);backdrop-filter:blur(10px) saturate(1.3);cursor:pointer;display:grid;place-items:center;transition:background .3s,transform .3s;touch-action:manipulation}
+#menuBtn:hover{background:rgba(255,255,255,.16)}
+#menuBtn:focus-visible,.tab:focus-visible,#panel a:focus-visible{outline:2px solid #fff;outline-offset:3px}
+#menuBtn i{position:absolute;width:18px;height:1.5px;background:#fff;border-radius:2px;transition:transform .35s ease,opacity .25s}
+#menuBtn i:nth-child(1){transform:translateY(-5px)}#menuBtn i:nth-child(3){transform:translateY(5px)}
+body.open #menuBtn i:nth-child(1){transform:rotate(45deg)}body.open #menuBtn i:nth-child(2){opacity:0}body.open #menuBtn i:nth-child(3){transform:rotate(-45deg)}
+#shade{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .5s ease}
+body.open #shade{opacity:1;pointer-events:auto}
+#panel{position:fixed;z-index:15;top:calc(76px + env(safe-area-inset-top));right:calc(16px + env(safe-area-inset-right));width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 100px - env(safe-area-inset-top));overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;-webkit-user-select:text;user-select:text;
+  color:#fff;font:15px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:rgba(12,10,24,.26);border:1px solid rgba(255,255,255,.18);border-radius:20px;-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);box-shadow:0 20px 60px rgba(0,0,0,.35);
+  padding:22px 24px 24px;opacity:0;transform:translateY(-8px) scale(.98);transform-origin:top right;pointer-events:none;visibility:hidden;transition:opacity .4s ease,transform .4s ease,visibility 0s .4s}
+body.open #panel{opacity:1;transform:none;pointer-events:auto;visibility:visible;transition:opacity .4s ease,transform .4s ease}
+#panel h1{font-size:13px;letter-spacing:.32em;text-transform:uppercase;font-weight:600;margin-bottom:14px;opacity:.95}
+#panel nav{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap}
+.tab{flex:1;min-width:max-content;border:1px solid rgba(255,255,255,.22);background:transparent;color:#fff;font:inherit;font-size:13px;padding:8px 12px;border-radius:999px;cursor:pointer;transition:background .25s}
+.tab[aria-selected=true]{background:rgba(255,255,255,.18)}.tab:hover{background:rgba(255,255,255,.12)}
+#panel section{display:none;text-shadow:0 1px 12px rgba(0,0,0,.6)}#panel section.on{display:block}
+#panel h2{font-size:21px;line-height:1.3;font-weight:600;margin-bottom:12px}
+#panel p{margin-bottom:12px;opacity:.94}#panel ul{margin:0 0 12px 18px}#panel li{margin-bottom:6px;opacity:.94}
+#panel em{font-style:italic;opacity:1}
+#panel a{color:#fff;text-decoration:underline;text-underline-offset:3px}
+#panel .sig{margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.16);font-size:13px;opacity:.85}
+@media (prefers-reduced-motion:reduce){#panel,#shade,#menuBtn i{transition:none}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
 <body>
 <canvas id="stage" role="img" aria-label="Eternidad Visual: un zoom infinito a través de una sola imagen. Rueda, pellizco o mantener pulsado para avanzar; hacia atrás para volver."></canvas>
 <div id="veil"></div>
+<div id="shade"></div>
+<button id="menuBtn" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="panel"><i></i><i></i><i></i></button>
+<aside id="panel" role="dialog" aria-modal="false" aria-label="Sobre Eternidad Visual">
+  <h1>Eternidad Visual</h1>
+  <nav role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-t="idea">La idea</button>
+    <button class="tab" role="tab" aria-selected="false" data-t="como">Cómo se hizo</button>
+    <button class="tab" role="tab" aria-selected="false" data-t="autor">Autor</button>
+  </nav>
+  <section id="idea" class="on" role="tabpanel">
+    <h2>Lo que la mente ve cuando no hay final</h2>
+    <p>Toda imagen esconde otra. Basta acercarse un poco más para descubrir que el ojo de piedra de un moái guarda una aurora, que una pompa de jabón sostiene un río entero y que la ventana de un templo se abre a otra ciudad. La mente funciona así: no piensa en cuadros cerrados, piensa en <em>umbrales</em>.</p>
+    <p>Esta obra no tiene principio ni fin, solo un paso siguiente. Cada escena existe porque contiene a la anterior y cada una prepara la que viene, como una idea que nunca termina de pensarse. Si te quedas mirando, el viaje vuelve a empezar sin que notes dónde.</p>
+    <p>Diseñar productos se parece mucho a esto. Lo que una persona ve es una superficie limpia; debajo hay capas de decisiones, intentos, errores y hallazgos, unas dentro de otras. Imaginar es atreverse a hacer zoom justo donde los demás ven un borde.</p>
+    <p>Para quien crea: no busques la imagen final. Busca la que abre la siguiente. El infinito no se dibuja, <em>se encadena</em>.</p>
+  </section>
+  <section id="como" role="tabpanel">
+    <h2>Una sola imagen que nunca termina</h2>
+    <ul>
+      <li><b>48 fotografías</b> creadas con inteligencia artificial en local, sin ningún dibujo a mano.</li>
+      <li>Se generan de dentro hacia fuera: la imagen anterior se coloca en el centro a la mitad de tamaño y la IA continúa la escena a su alrededor, con la misma luz y la misma perspectiva.</li>
+      <li>La última desemboca en la primera, así que el viaje es un bucle sin costuras.</li>
+      <li>Motor propio en Canvas: escala exponencial, capas anidadas fundidas con la máscara exacta de cada unión y carga solo de las capas cercanas, para ir fluido en móvil y escritorio.</li>
+      <li>Recorrido: bar cósmico, Barcelona, Mallorca, cuevas del Mediterráneo, medusas, arrecife, lago alpino, cañón y río, Koh Samui, Bangkok, Chiang Mai, Santiago de Chile, Valdivia, Isla de Pascua, Islandia y el espacio profundo.</li>
+    </ul>
+    <p><b>Cómo moverte:</b> haz scroll o desliza hacia arriba para entrar y hacia abajo para volver. Mantén pulsado para acelerar y mueve el ratón para mirar alrededor. Si no tocas nada, el viaje sigue solo.</p>
+  </section>
+  <section id="autor" role="tabpanel">
+    <h2>Hecho por Rodrigo Negrete</h2>
+    <p>Concepto, dirección de arte, diseño UX/UI y desarrollo por <a href="https://rodrigonegrete.es" target="_blank" rel="noopener">rodrigonegrete.es</a>, con un equipo de agentes de IA especializados en generación de imagen, revisión visual y control de calidad.</p>
+    <p>Diseño de producto, automatización e inteligencia artificial al servicio de ideas que se pueden recorrer.</p>
+    <p class="sig">© Rodrigo Negrete · <a href="https://rodrigonegrete.es" target="_blank" rel="noopener">rodrigonegrete.es</a></p>
+  </section>
+</aside>
 <p class="sr" aria-live="polite" id="sr"></p>
 <script>
 (() => {
@@ -37,8 +94,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:no
    concéntricas, con un único zoom exponencial: nunca hay corte.
    ===================================================================== */
 const F = 2;                                   // aumento entre capas
-const LAYERS = ["assets/z00.webp", "assets/z01.webp", "assets/z02.webp", "assets/z03.webp", "assets/z04.webp", "assets/z05.webp", "assets/z06.webp", "assets/z07.webp", "assets/z08.webp", "assets/z09.webp", "assets/z10.webp", "assets/z11.webp", "assets/z12.webp", "assets/z13.webp", "assets/z14.webp", "assets/z15.webp", "assets/z16.webp", "assets/z17.webp", "assets/z18.webp", "assets/z19.webp", "assets/z20.webp", "assets/z21.webp", "assets/z22.webp", "assets/z23.webp", "assets/z24.webp", "assets/z25.webp", "assets/z26.webp", "assets/z27.webp", "assets/z28.webp", "assets/z29.webp"];            // rutas de imagen, de fuera hacia dentro
-const WORLDS = [[0, "Bar cósmico"], [3, "Barcelona"], [6, "Mallorca"], [9, "Mar Mediterráneo"], [12, "Arrecife de coral"], [15, "Lago alpino"], [18, "Río de luz"], [21, "Amazonas"], [24, "Islandia · Aurora boreal"], [27, "Espacio profundo"]];            // [índice de capa, nombre] para lectores de pantalla
+const LAYERS = ["assets/z00.webp", "assets/z01.webp", "assets/z02.webp", "assets/z03.webp", "assets/z04.webp", "assets/z05.webp", "assets/z06.webp", "assets/z07.webp", "assets/z08.webp", "assets/z09.webp", "assets/z10.webp", "assets/z11.webp", "assets/z12.webp", "assets/z13.webp", "assets/z14.webp", "assets/z15.webp", "assets/z16.webp", "assets/z17.webp", "assets/z18.webp", "assets/z19.webp", "assets/z20.webp", "assets/z21.webp", "assets/z22.webp", "assets/z23.webp", "assets/z24.webp", "assets/z25.webp", "assets/z26.webp", "assets/z27.webp", "assets/z28.webp", "assets/z29.webp", "assets/z30.webp", "assets/z31.webp", "assets/z32.webp", "assets/z33.webp", "assets/z34.webp", "assets/z35.webp", "assets/z36.webp", "assets/z37.webp", "assets/z38.webp", "assets/z39.webp", "assets/z40.webp", "assets/z41.webp", "assets/z42.webp", "assets/z43.webp", "assets/z44.webp", "assets/z45.webp", "assets/z46.webp", "assets/z47.webp"];            // rutas de imagen, de fuera hacia dentro
+const WORLDS = [[0, "Bar cósmico"], [2, "Barcelona · velero"], [3, "Mallorca"], [7, "Cuevas del Mediterráneo"], [10, "Abismo de medusas"], [12, "Arrecife de coral"], [15, "Lago alpino"], [18, "Cañón y río de luz"], [21, "Koh Samui"], [24, "Bangkok · Wat Arun"], [27, "Chiang Mai · Yi Peng"], [30, "Santiago de Chile"], [33, "Valdivia"], [36, "Isla de Pascua"], [42, "Islandia · Aurora boreal"], [45, "Espacio profundo"]];            // [índice de capa, nombre] para lectores de pantalla
 const N = LAYERS.length;
 
 const TAU = Math.PI * 2;
@@ -68,14 +125,10 @@ addEventListener('resize', resize); addEventListener('orientationchange', () => 
 const grain = Array.from({ length: 4 }, () => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), d = g.createImageData(128, 128); for (let i = 0; i < d.data.length; i += 4) { const v = 128 + (Math.random() - .5) * 44; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); return ctx.createPattern(c, 'repeat'); });
 
 /* ---------- Capas: carga por ventana, borde suave para encajar sin costura ---------- */
-const L = LAYERS.map(src => ({ src, img: null, soft: null, loading: false }));
+const LAYERS_HI = /*LAYERS_HI*/[]/*END*/;
+const HI = Math.max(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2) > 1700;
+const L = LAYERS.map((src, i) => ({ src: (HI && LAYERS_HI[i]) || src, img: null, loading: false }));
 let IW = 1280, IH = 720;
-function feather(im, f) {
-  const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
-  const g = c.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'destination-in';
-  for (const [x1, y1] of [[c.width, 0], [0, c.height]]) { const G = g.createLinearGradient(0, 0, x1, y1); G.addColorStop(0, 'rgba(0,0,0,0)'); G.addColorStop(f, '#000'); G.addColorStop(1 - f, '#000'); G.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = G; g.fillRect(0, 0, c.width, c.height); }
-  return c;
-}
 function load(i) {
   const l = L[i]; if (!l || l.img || l.loading) return l && l.ready;
   l.loading = true; const im = new Image(); im.decoding = 'async'; im.src = l.src;
@@ -84,7 +137,7 @@ function load(i) {
   return l.ready;
 }
 function window_(j) {           // mantiene decodificadas solo las capas cercanas (en anillo)
-  for (let i = 0; i < N; i++) { const d = ((i - j) % N + N + 2) % N - 2; if (d >= -2 && d <= 7) load(i); else if (L[i].img && (d > 10 && d < N - 4)) { L[i].img = L[i].soft = null; L[i].ready = null; } }
+  for (let i = 0; i < N; i++) { const d = ((i - j) % N + N + 6) % N - 6; if (d >= -6 && d <= 7) load(i); else if (L[i].img && (d > 10 && d < N - 4)) { L[i].img = null; L[i].ready = null; } }
 }
 
 /* ---------- Estado ---------- */
@@ -97,14 +150,13 @@ function update(dt) {
   // crucero eterno: si no tocas nada, la imagen sigue entrando sola, despacio
   const target = S.hold ? 1.4 : (idle > 2.2 ? CRUISE : 0);
   if (!S.pinching) {
-    S.v = lerp(S.v, S.v + 0, 0);
     S.auto = lerp(S.auto, target, 1 - Math.exp(-dt * (S.hold ? 2.5 : .8)));
     S.z += (S.v + S.auto) * dt;
     S.v *= Math.exp(-dt * 2.6); if (Math.abs(S.v) < 1e-4) S.v = 0;
   }
   // bucle eterno: entrar en la oscuridad del final y renacer en la primera capa (y al revés)
   if (S.z >= N) S.z -= N;          // bucle cerrado: la capa más profunda contiene a la primera → infinito sin cortes
-  if (S.z < 0 && S.t > 3) S.z += N;
+  if (S.z < 0) { if (S.t > 3) S.z += N; else S.z = Math.max(S.z, -.6); }
   // mirada: paralaje con el ratón (escritorio) o deriva lenta (móvil), y arrastre elástico
   if (!S.mouseIn || S.t - S.lastMouse > 4) { S.tx = Math.sin(S.t * .11) * .35; S.ty = Math.cos(S.t * .09) * .25; }
   const k = 1 - Math.exp(-dt * 2.2);
@@ -130,7 +182,7 @@ function render(dt) {
   // capa exterior visible (j) a pantalla completa; luego todas las interiores dentro, cada una con borde suave
   // la capa exterior (j-1) se dibuja también, ampliada fuera de pantalla: así la mezcla es idéntica antes y después
   // de cada cambio de capa. Cada capa lleva en su canal alfa la MISMA máscara con la que se pegó al generarla.
-  for (let i = -1; i < Math.min(N, 7) - 1; i++) {
+  for (let i = -4; i < Math.min(N, 10) - 4; i++) {
     const l = L[(j + i + N) % N]; const sc = base * s / Math.pow(F, i); const w = IW * sc, h = IH * sc;
     if (w < 3) break;
     if (l.img) c.drawImage(l.img, -w / 2, -h / 2, w, h);
@@ -145,7 +197,7 @@ function render(dt) {
     if (k > .01) {
       const d = Math.round(LR * 2 * DPR); if (lens.width !== d) lens.width = lens.height = d;
       lx.setTransform(1, 0, 0, 1, 0, 0); lx.globalCompositeOperation = 'source-over'; lx.clearRect(0, 0, d, d);
-      lx.drawImage(cv, (S.mx - LR) * DPR, (S.my - LR) * DPR, d, d, 0, 0, d, d);
+      { const sx = Math.max(0, Math.min(cv.width - d, (S.mx - LR) * DPR)), sy = Math.max(0, Math.min(cv.height - d, (S.my - LR) * DPR)); lx.drawImage(cv, sx, sy, d, d, 0, 0, d, d); }
       const g = lx.createRadialGradient(d / 2, d / 2, d * .22, d / 2, d / 2, d / 2); g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)');
       lx.globalCompositeOperation = 'destination-in'; lx.fillStyle = g; lx.fillRect(0, 0, d, d);
       c.globalAlpha = k; c.drawImage(lens, S.mx - LR * mag, S.my - LR * mag, LR * 2 * mag, LR * 2 * mag);
@@ -157,7 +209,7 @@ function render(dt) {
   // viñeta que se cierra con la velocidad (túnel) y grano de película
   c.globalAlpha = Math.min(1, .78 + .3 * Math.min(1, speed / 1.4)); c.drawImage(vig, 0, 0, W, H); c.globalAlpha = 1;
   gt += dt; if (gt > 1 / 24 && !RM) { gt = 0; gi = (gi + 1) % grain.length; }
-  if (speed < .6) { const ox = (gi * 37) % 128, oy = (gi * 71) % 128; c.globalCompositeOperation = 'overlay'; c.globalAlpha = .07; c.fillStyle = grain[gi]; c.save(); c.translate(-ox, -oy); c.fillRect(0, 0, W + 128, H + 128); c.restore(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
+  const ga = .07 * (1 - smooth(.3, .9, speed)); if (ga > .003) { const ox = (gi * 37) % 128, oy = (gi * 71) % 128; c.globalCompositeOperation = 'overlay'; c.globalAlpha = ga; c.fillStyle = grain[gi]; c.save(); c.translate(-ox, -oy); c.fillRect(0, 0, W + 128, H + 128); c.restore(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
   if (j !== lastLayer) { lastLayer = j; const w = WORLDS.filter(x => x[0] <= j).pop(); if (w && sr.textContent !== w[1]) sr.textContent = w[1]; }
 }
 
@@ -183,13 +235,18 @@ cv.addEventListener('pointermove', e => {
     pinch.d = d; pinch.lt = now;
   } else if (drag) {
     if (!drag.moved && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 8) { drag.moved = true; S.hold = false; cv.classList.add('drag'); }
-    if (drag.moved) { S.tx = clamp(S.tx - (e.clientX - drag.x) / W * 6, -1.5, 1.5); S.ty = clamp(S.ty - (e.clientY - drag.y) / H * 6, -1.5, 1.5); S.lastMouse = S.t; S.mouseIn = e.pointerType === 'mouse'; }
+    if (drag.moved && e.pointerType !== 'mouse') {   // móvil: deslizar = scroll (arriba entra, abajo retrocede); lateral = mirar
+      const now = performance.now(), dz = -(e.clientY - drag.y) / H * 2.4, dt = Math.max(1, now - (drag.lt || now - 16)) / 1000;
+      S.z += dz; S.auto *= .5; drag.v = lerp(drag.v || 0, dz / dt, .35); drag.lt = now;
+      S.tx = clamp(S.tx - (e.clientX - drag.x) / W * 4, -1.5, 1.5);
+    } else if (drag.moved) { S.tx = clamp(S.tx - (e.clientX - drag.x) / W * 6, -1.5, 1.5); S.ty = clamp(S.ty - (e.clientY - drag.y) / H * 6, -1.5, 1.5); S.lastMouse = S.t; S.mouseIn = e.pointerType === 'mouse'; }
     drag.x = e.clientX; drag.y = e.clientY;
   }
 });
 function endPtr(e) {
   ptrs.delete(e.pointerId); cv.classList.remove('drag'); touch(); S.hold = false;
   if (pinch && ptrs.size < 2) { const stale = performance.now() - pinch.lt > 90; S.v = stale ? 0 : clamp(pinch.v * .5, -4, 4); pinch = null; S.pinching = false; drag = null; return; }
+  if (drag && drag.moved && drag.v && performance.now() - drag.lt < 90) S.v = clamp(drag.v * .6, -4, 4);   // inercia del deslizamiento
   if (drag && !drag.moved && S.t - drag.t0 < .3) S.v = clamp(S.v + .9, -4, 4);   // un toque: un impulso hacia dentro
   drag = null;
 }
@@ -197,7 +254,19 @@ cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', e
 cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') S.mouseIn = false; });
 cv.addEventListener('contextmenu', e => { e.preventDefault(); touch(); S.v = clamp(S.v - 1.2, -4, 4); });
 document.addEventListener('gesturestart', e => e.preventDefault());
+/* ---------- Menú ---------- */
+const mb = document.getElementById('menuBtn'), panel = document.getElementById('panel'), shade = document.getElementById('shade');
+let menuOpen = false;
+function setMenu(o) { menuOpen = o; document.body.classList.toggle('open', o); mb.setAttribute('aria-expanded', o); mb.setAttribute('aria-label', o ? 'Cerrar menú' : 'Abrir menú'); if (o) panel.querySelector('.tab[aria-selected=true]').focus({ preventScroll: true }); }
+mb.addEventListener('click', () => setMenu(!menuOpen));
+shade.addEventListener('click', () => setMenu(false));
+panel.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+  panel.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', x === b));
+  panel.querySelectorAll('section').forEach(x => x.classList.toggle('on', x.id === b.dataset.t)); panel.scrollTop = 0;
+}));
 addEventListener('keydown', e => {
+  if (e.key === 'Escape' && menuOpen) { setMenu(false); mb.focus(); return; }
+  if (menuOpen) return;
   touch();
   if (e.key === 'ArrowUp' || e.key === '+' || e.key === '=' || e.key === ' ') { e.preventDefault(); S.v = clamp(S.v + .8, -4, 4); }
   else if (e.key === 'ArrowDown' || e.key === '-' || e.key === 'Backspace') { e.preventDefault(); S.v = clamp(S.v - .8, -4, 4); }
@@ -215,7 +284,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 S.z = -.6; S.lastInput = -10;   // nace desde la oscuridad
-Promise.all([0, 1, 2, 3].map(load)).finally(() => { document.getElementById('veil').classList.add('off'); requestAnimationFrame(frame); });
+Promise.all([N - 4, N - 3, N - 2, N - 1, 0, 1, 2, 3].map(load)).finally(() => { document.getElementById('veil').classList.add('off'); requestAnimationFrame(frame); });
 window.__EV = { S, L };
 })();
 </script>
